@@ -151,7 +151,10 @@ main{padding:16px 16px calc(150px + env(safe-area-inset-bottom));max-width:640px
 .toast{position:fixed;left:50%;top:calc(70px + env(safe-area-inset-top));transform:translateX(-50%);background:var(--tx);color:#0E0F12;padding:9px 16px;border-radius:999px;font-size:13px;font-weight:700;z-index:50;opacity:0;transition:opacity .2s;pointer-events:none}
 .toast.on{opacity:1}
 .mt{margin-top:10px}
-.round{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:10px}
+.round{display:grid;grid-template-columns:repeat(4,1fr) 0.8fr;gap:6px;margin-top:10px}
+.rd.opt{border-style:dashed}
+.back{display:inline-flex;align-items:center;gap:4px;font-size:13px;font-weight:700;color:var(--mu);padding:2px 0 12px}
+.resume{border-color:color-mix(in srgb,var(--ac) 55%,transparent)}
 .rd{text-align:center;font-size:12px;font-weight:700;padding:8px 0;border-radius:10px;background:var(--s2);border:1px solid var(--line);color:var(--mu)}
 .rd.done{background:color-mix(in srgb,var(--ok) 15%,transparent);border-color:color-mix(in srgb,var(--ok) 40%,transparent);color:var(--ok)}
 .rd.now{background:var(--ac);border-color:var(--ac);color:#0E0F12}
@@ -829,7 +832,7 @@ function fEat(s){
 
 // ===== UI STATE =====
 var FOOD_ON=false; // Food tab paused for now. Set to true to bring it back; logged data is kept.
-var tab='today';var summary=null;var armed='';var armTimer=null;var openHist={};var showExport=false;var wuOpen=true;
+var tab='today';var summary=null;var armed='';var armTimer=null;var openHist={};var showExport=false;var wuOpen=true;var sessHidden=false;
 
 function arm(key){
   if(armed===key){armed='';clearTimeout(armTimer);return true;}
@@ -867,23 +870,24 @@ function nav(){
 
 // ----- TODAY -----
 function viewToday(){
-  if(S.active)return viewSession();
+  if(S.active&&!sessHidden)return viewSession();
   var h=updatesBanner();
+  if(S.active){var ad=dayById(S.active.day);var st=new Date(S.active.startTs);h+='<section class="card resume"><div class="eyebrow" style="color:var(--ac)">In progress</div><div class="sht">'+ad.name+' · '+ad.title+'</div><div class="shs">Started '+pad(st.getHours())+':'+pad(st.getMinutes())+' · '+countDone(S.active)+' sets logged</div><div class="row2 mt"><button class="btn sm" onclick="resumeSession()">Resume</button><button class="btn ghost sm" onclick="cancelSession()">'+(armed==='cancel'?'Tap to discard':'Discard')+'</button></div></section>';}
   if(S.travel)h+=travelCard();
   if(summary)h+=summaryCard();
   var w=where(),p=phase(w.block,w.week);
   if(w.started&&w.block>2)h+='<div class="alert" style="--c:#FFC24B"><div>🧭</div><div><b>Program review due.</b> Both blocks are done — send your coach a check-in before starting a new block.</div></div>';
   h+='<section class="card phase" style="--c:'+p.color+'"><div class="eyebrow">'+(w.started?'Block '+w.block+' · Week '+w.week+' of 7':'Week 1 starts with your first session')+'</div><div class="ph">'+p.label+'</div><div class="pr">Effort: stop <b>'+rirTxt(p.lo,p.hi)+' reps</b> short of failure'+(p.key==='reentry'?' · <b>2 sets</b> per exercise':'')+'</div><div class="pn">'+p.note+'</div></section>';
-  var nx=nextDay(),sel=(viewDay&&CORE.indexOf(viewDay)>=0)?viewDay:nx,nd=dayById(sel),rdn=roundDone();
-  var strip='<div class="round">';CORE.forEach(function(c){strip+='<button class="rd'+(rdn[c]?' done':'')+(c===nx?' now':'')+(c===sel&&c!==nx?' sel':'')+'" onclick="pickDay(\''+c+'\')">Day '+c+(rdn[c]?' ✓':'')+'</button>';});strip+='</div>';
-  h+='<section class="card next"><div class="nd">'+(sel===nx?'UP NEXT · IN ORDER':'DAY '+sel+' · OUT OF ORDER')+'</div>'+strip;
-  if(sel!==nx)h+='<div class="ooo">Your order stays the same — Day '+nx+' is still next.<button onclick="pickDay(\''+nx+'\')">Back to Day '+nx+'</button></div>';
+  var nx=nextDay(),sel=(viewDay&&(CORE.indexOf(viewDay)>=0||viewDay==='E'))?viewDay:nx,nd=dayById(sel),rdn=roundDone(),e5=extraThisWeek();
+  var strip='<div class="round">';CORE.forEach(function(c){strip+='<button class="rd'+(rdn[c]?' done':'')+(c===nx?' now':'')+(c===sel&&c!==nx?' sel':'')+'" onclick="pickDay(\''+c+'\')">Day '+c+(rdn[c]?' ✓':'')+'</button>';});
+  strip+='<button class="rd opt'+(e5?' done':'')+(sel==='E'?' sel':'')+'" onclick="pickDay(\'E\')">Day 5'+(e5?' ✓':'')+'</button></div>';
+  h+='<section class="card next"><div class="nd">'+(sel===nx?'UP NEXT · IN ORDER':(sel==='E'?'DAY 5 · OPTIONAL':'DAY '+sel+' · OUT OF ORDER'))+'</div>'+strip;
+  if(sel==='E')h+='<div class="ooo">'+(day5Locked()?'Best added from week 5 — in the comeback weeks, recovery from A–D comes first. You can still do it.':'Extra arms, delts and abs. It doesn\'t change your A → B → C → D order.')+'<button onclick="pickDay(\''+nx+'\')">Back to Day '+nx+'</button></div>';
+  else if(sel!==nx)h+='<div class="ooo">Your order stays the same — Day '+nx+' is still next.<button onclick="pickDay(\''+nx+'\')">Back to Day '+nx+'</button></div>';
   h+='<div style="height:10px"></div><div class="nt">'+nd.name+' · '+nd.title+'</div><div class="nf">'+nd.focus+' · ~'+estMin(nd)+' min</div><div class="nl">';
   nd.ex.forEach(function(e){if(e.unlock)return;h+='<div>'+esc(e.name)+'<span>'+effSets(e,{low:false},p)+' × '+e.lo+'–'+e.hi+'</span></div>';});
-  h+='</div><button class="btn" onclick="startDay(\''+nd.id+'\')">Start '+nd.name+'</button></section>';
+  h+='</div><button class="btn" onclick="startDay(\''+nd.id+'\')">'+(S.active?'Resume '+dayById(S.active.day).name+' (in progress)':'Start '+nd.name)+'</button></section>';
   h+='<div class="stats"><div class="stat"><div class="sv">'+weekCount()+'<span class="muted" style="font-size:15px"> / 4</span></div><div class="sl">Sessions this week'+(extraThisWeek()?' <span style="color:var(--ok)">+ Day 5 ✓</span>':'')+'</div></div><div class="stat"><div class="sv">'+runSessions().length+'</div><div class="sl">Sessions logged'+(S.restartFrom?' since restart':'')+'</div></div></div>';
-  var e5=dayById('E');
-  h+='<section class="card"><div class="dh"><b>Optional · Day 5</b><span>~'+estMin(e5)+' min</span></div><div class="muted" style="font-size:12px;line-height:1.5;margin-bottom:12px">Abs, side delts, rear delts, rotator cuff and arms. '+(day5Locked()?'It unlocks in <b>week 5</b>. During the comeback, recovery from A–D comes first.</div></section>':'Add it any week you have the time — it doesn\'t change your A → B → C → D order.</div><button class="btn ghost" onclick="startDay(\'E\')">'+(extraThisWeek()?'Do Day 5 again':'Add Day 5 this week')+'</button></section>');
   if(S.sessions.length){var l=S.sessions[S.sessions.length-1];var ld=dayById(l.day);h+='<div class="muted" style="font-size:12px;text-align:center">Last session: '+ld.name+' · '+shortDate(l.date)+'</div>';}
   return h;
 }
@@ -900,13 +904,8 @@ function summaryCard(){
 function viewSession(){
   var s=S.active,d=dayById(s.day),p=phase(s.block,s.week);
   var lo=p.lo+(s.low?1:0),hi=p.hi+(s.low?1:0);
-  var h='<section class="card phase" style="--c:'+p.color+'"><div class="sh"><div><div class="eyebrow" style="color:'+p.color+'">Block '+s.block+' · Week '+s.week+' · '+p.label+'</div><div class="sht">'+d.name+' · '+d.title+'</div><div class="shs">Stop '+rirTxt(lo,hi)+' reps short of failure</div></div>';
+  var h='<button class="back" onclick="leaveSession()">‹ Back</button><section class="card phase" style="--c:'+p.color+'"><div class="sh"><div><div class="eyebrow" style="color:'+p.color+'">Block '+s.block+' · Week '+s.week+' · '+p.label+'</div><div class="sht">'+d.name+' · '+d.title+'</div><div class="shs">Stop '+rirTxt(lo,hi)+' reps short of failure</div></div>';
   h+='<button class="x'+(armed==='cancel'?' arm':'')+'" onclick="cancelSession()">'+(armed==='cancel'?'Tap to discard':'Discard')+'</button></div>';
-  h+='</section>';
-  // warm-up
-  var wd=0;d.warm.forEach(function(x,i){if(s.wu[i])wd++;});
-  h+='<section class="card wu"><button class="sh" style="width:100%;text-align:left" onclick="wuOpen=!wuOpen;render()"><div class="eyebrow" style="color:var(--warn);margin:0">Warm-up · '+wd+'/'+d.warm.length+'</div><span class="muted" style="font-size:12px">'+(wuOpen?'Hide':'Show')+'</span></button>';
-  if(wuOpen){h+='<div style="margin-top:8px">';d.warm.forEach(function(x,i){h+='<button class="wurow'+(s.wu[i]?' on':'')+'" onclick="toggleWu('+i+')"><span class="box">'+(s.wu[i]?'✓':'')+'</span><span class="wn">'+x[0]+'</span><span class="wd">'+x[1]+'</span></button>';});h+='</div>';}
   h+='</section>';
   var list=visibleEx(d,s);
   list.forEach(function(ex,i){h+=exCard(ex,i,s,p);});
@@ -1040,15 +1039,18 @@ function viewPlan(){
 }
 
 // ===== ACTIONS =====
-function setTab(t){tab=t;armed='';window.scrollTo(0,0);render();}
+function setTab(t){if(t==='today')sessHidden=false;tab=t;armed='';window.scrollTo(0,0);render();}
+function leaveSession(){sessHidden=true;viewDay=null;window.scrollTo(0,0);render();}
+function resumeSession(){sessHidden=false;tab='today';window.scrollTo(0,0);render();}
 function startDay(id){
-  if(S.active){tab='today';render();return;}
+  if(S.active){resumeSession();return;}
+  sessHidden=false;
   if(!S.start)S.start=isoDate(lastSaturday(new Date()));
   var w=where();
   S.active={id:Date.now(),day:id,date:isoDate(new Date()),startTs:Date.now(),block:w.block,week:w.week,bad:false,low:false,sets:{},mode:{},wu:{},shoulder:null,note:''};
   summary=null;wuOpen=true;viewDay=null;save();window.scrollTo(0,0);render();
 }
-function cancelSession(){if(!arm('cancel'))return;S.active=null;save();render();}
+function cancelSession(){if(!arm('cancel'))return;S.active=null;sessHidden=false;save();render();}
 function toggleFlag(f){if(!S.active)return;S.active[f]=!S.active[f];save();render();}
 function toggleWu(i){S.active.wu[i]=!S.active.wu[i];save();render();}
 function setMode(id,m){S.active.mode[id]=m;save();render();}
