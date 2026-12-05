@@ -362,7 +362,7 @@ function ghFetch(method,path,body){
 }
 function dataBody(){return {v:3,updatedAt:S.updatedAt,app:'ahmed-training',start:S.start,active:S.active,sessions:S.sessions,food:S.food,body:S.body,checkins:S.checkins,calUndo:S.calUndo,travelResumed:S.travelResumed,travelDone:S.travelDone,scaleSeen:S.scaleSeen,restartId:S.restartId,restartFrom:S.restartFrom};}
 function adoptData(o){['start','active','sessions','food','body','checkins','calUndo','travelResumed','travelDone','scaleSeen','restartId','restartFrom','updatedAt'].forEach(function(k){if(o[k]!==undefined)S[k]=o[k];});S=norm(S);}
-function errText(e){if(!e)return 'Sync failed';if(e.status===0)return 'No internet — will retry';if(e.status===401)return 'Token rejected — check Plan → Coach connection';if(e.status===403)return 'Token has no access to this repo';return 'Sync failed ('+e.status+')';}
+function errText(e){if(!e)return 'Sync failed';if(e.status===0)return 'No internet — will retry';if(e.status===401)return 'Token rejected — check Plan → Coach connection';if(e.status===403)return 'Token has no access to this repo';if(e.status===404)return 'Repo not found';return 'Sync failed ('+e.status+')';}
 function setSync(err){var was=syncErr;syncErr=err||'';if(!err)lastSync=Date.now();if(was!==syncErr)render();}
 function schedulePush(ms){clearTimeout(pushTimer);pushTimer=setTimeout(pushData,ms||0);}
 function pushData(){
@@ -436,7 +436,7 @@ function saveConn(){
   if(!o||!r||!t){toast('Fill in all three fields');return;}
   try{localStorage.setItem(GH_KEY,JSON.stringify({owner:o,repo:r,token:t}));}catch(e){}
   dataSha=null;toast('Testing…');
-  ghFetch('GET','coach.json').then(function(){connOpen=false;toast('Connected');pullAll();},function(e){setSync(errText(e));toast(errText(e));});
+  ghFetch('GET','coach.json').then(function(x){if(!x){var m='Repo not found — check the username and repo name, or the token has no access to it';setSync(m);toast('Repo not found');return;}connOpen=false;toast('Connected');pullAll();},function(e){setSync(errText(e));toast(errText(e));});
 }
 function removeConn(){if(!arm('rmconn'))return;try{localStorage.removeItem(GH_KEY);}catch(e){}syncErr='';lastSync=0;connOpen=false;toast('Disconnected');render();}
 
