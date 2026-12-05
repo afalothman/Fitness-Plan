@@ -306,7 +306,7 @@ main{padding:16px 16px calc(150px + env(safe-area-inset-bottom));max-width:640px
 <script>
 // ===== STORAGE =====
 var KEY='ahmedTraining.gh.v1';var CKEY='ahmedTraining.gh.coach';
-function fresh(){return {v:3,updatedAt:0,start:null,sessions:[],active:null,food:{sel:[0,0,0,0],sw:{},log:{}},body:{},checkins:[],calUndo:{},travelResumed:{},travelDone:{},coachNotes:{},prog:{ex:{},order:{},full:null,log:[]},cal:{adj:{},history:[]},travel:null,scaleSeen:[]};}
+function fresh(){return {v:3,updatedAt:0,start:null,sessions:[],active:null,food:{sel:[0,0,0,0],sw:{},log:{}},body:{},checkins:[],calUndo:{},travelResumed:{},travelDone:{},coachNotes:{},prog:{ex:{},order:{},full:null,log:[]},cal:{adj:{},history:[]},travel:null,scaleSeen:[],restartId:'',restartFrom:''};}
 function norm(o){
   if(!o||typeof o!=='object')o=fresh();
   if(!o.sessions||!o.sessions.push)o.sessions=[];
@@ -320,6 +320,7 @@ function norm(o){
   if(!o.cal||typeof o.cal!=='object')o.cal={};if(!o.cal.adj)o.cal.adj={};if(!o.cal.history)o.cal.history=[];
   if(o.travel===undefined)o.travel=null;
   if(!o.scaleSeen||!o.scaleSeen.push)o.scaleSeen=[];
+  if(!o.restartId)o.restartId='';if(!o.restartFrom)o.restartFrom='';
   if(!o.calUndo)o.calUndo={};if(!o.travelResumed)o.travelResumed={};if(!o.travelDone)o.travelDone={};if(!o.updatedAt)o.updatedAt=0;
   return o;
 }
@@ -347,8 +348,8 @@ function ghFetch(method,path,body){
     return r.json();
   },function(){throw {status:0};});
 }
-function dataBody(){return {v:3,updatedAt:S.updatedAt,app:'ahmed-training',start:S.start,active:S.active,sessions:S.sessions,food:S.food,body:S.body,checkins:S.checkins,calUndo:S.calUndo,travelResumed:S.travelResumed,travelDone:S.travelDone,scaleSeen:S.scaleSeen};}
-function adoptData(o){['start','active','sessions','food','body','checkins','calUndo','travelResumed','travelDone','scaleSeen','updatedAt'].forEach(function(k){if(o[k]!==undefined)S[k]=o[k];});S=norm(S);}
+function dataBody(){return {v:3,updatedAt:S.updatedAt,app:'ahmed-training',start:S.start,active:S.active,sessions:S.sessions,food:S.food,body:S.body,checkins:S.checkins,calUndo:S.calUndo,travelResumed:S.travelResumed,travelDone:S.travelDone,scaleSeen:S.scaleSeen,restartId:S.restartId,restartFrom:S.restartFrom};}
+function adoptData(o){['start','active','sessions','food','body','checkins','calUndo','travelResumed','travelDone','scaleSeen','restartId','restartFrom','updatedAt'].forEach(function(k){if(o[k]!==undefined)S[k]=o[k];});S=norm(S);}
 function errText(e){if(!e)return 'Sync failed';if(e.status===0)return 'No internet — will retry';if(e.status===401)return 'Token rejected — check Plan → Coach connection';if(e.status===403)return 'Token has no access to this repo';return 'Sync failed ('+e.status+')';}
 function setSync(err){var was=syncErr;syncErr=err||'';if(!err)lastSync=Date.now();if(was!==syncErr)render();}
 function schedulePush(ms){clearTimeout(pushTimer);pushTimer=setTimeout(pushData,ms||0);}
@@ -376,7 +377,12 @@ function applyCoach(){
   S.cal={adj:adj,history:hist};
   var t=c.travel;S.travel=(t&&t.id&&!S.travelResumed[t.id])?{id:t.id,from:t.from,until:t.until,workouts:t.workouts||[],food:t.food||'',done:S.travelDone[t.id]||{}}:null;
   applyProgram();
+  var rs=c.restart;
+  if(rs&&rs.id&&rs.from&&S.restartId!==rs.id){S.restartId=rs.id;S.restartFrom=rs.from;S.start=null;S.active=null;viewDay=null;save();}
 }
+// Sessions logged before the coach's fresh start stay in history but don't count toward the order, the week or suggestions.
+function inRun(x){return !S.restartFrom||String(x.date)>=S.restartFrom;}
+function runSessions(){return S.sessions.filter(inRun);}
 function pullAll(){
   if(!ghCfg()||pulling)return Promise.resolve();
   pulling=true;
@@ -502,13 +508,15 @@ function where(){
   return {block:1+Math.floor(tw/7),week:(tw%7)+1,started:true};
 }
 function phase(b,w){
-  if(w===7)return {key:'deload',label:'Deload',lo:3,hi:4,color:'#3DD6C4',note:'Same exercises, half the sets, about 10% lighter. Recover, then start the next block stronger.'};
-  if(b===1&&w===1)return {key:'cal',label:'Calibration',lo:3,hi:4,color:'#5B9DFF',note:'Back from the break: start around 80% of your old weights and find your real numbers.'};
-  if(b===1&&w===2)return {key:'cal',label:'Calibration',lo:2,hi:3,color:'#5B9DFF',note:'Push a little closer. What you log this week becomes your starting point.'};
+  if(b===1&&w<=2)return {key:'reentry',label:'Re-entry',lo:w===1?4:3,hi:4,color:'#5B9DFF',note:w===1?'Back after a long break. 2 sets per exercise, light — about half your old weights. Leave every set with 4 reps in the tank. Soreness is normal; sharp pain is not.':'Still 2 sets, still easy. Add a little weight only where last week felt very light. Stop 3–4 reps short.'};
+  if(b===1&&w<=4)return {key:'ramp',label:'Ramp-up',lo:2,hi:3,color:'#9B7BFF',note:w===3?'Full sets are back. Add weight when every set reaches the top of the range. No grinding — form first.':'Last ramp-up week. What you lift now becomes your real starting point for the Build weeks.'};
+  if(b>1&&w===7)return {key:'deload',label:'Deload',lo:3,hi:4,color:'#3DD6C4',note:'Same exercises, half the sets, about 10% lighter. Recover, then start the next block stronger.'};
   return {key:'build',label:'Build',lo:1,hi:2,color:'#FF6B2C',note:'Beat last time: add reps, then weight. Main lifts stop about 2 reps short — never grind compounds to failure.'};
 }
+function rirTxt(lo,hi){return lo===hi?String(lo):lo+'–'+hi;}
+function day5Locked(){var w=where();return !w.started||(w.block===1&&w.week<=4);}
 function exRir(ex,p,s){var lo=p.lo,hi=p.hi;if(p.key==='build'&&ex.main){lo=2;hi=2;}if(s&&s.low){lo++;hi++;}return lo===hi?String(lo):lo+'–'+hi;}
-function effSets(ex,s,p){var n=ex.sets;if(p.key==='deload')n=Math.ceil(n/2);if(s.low&&ex.main)n=Math.max(1,n-1);return n;}
+function effSets(ex,s,p){var n=ex.sets;if(p.key==='deload')n=Math.ceil(n/2);if(p.key==='reentry')n=Math.min(n,2);if(s.low&&ex.main)n=Math.max(1,n-1);return n;}
 function visibleEx(d,s){var out=[];for(var i=0;i<d.ex.length;i++){var e=d.ex[i];if(e.unlock&&s.block<e.unlock)continue;out.push(e);}if(s.bad)out=out.slice(0,3);return out;}
 
 // ===== HELPERS =====
@@ -518,9 +526,9 @@ function rnd(v,inc){if(!inc)inc=2.5;return Math.round(Math.round(v/inc)*inc*100)
 function e1(kg,r){return kg*(1+r/30);}
 function num(v){var n=parseFloat(v);return isNaN(n)?0:n;}
 
-function lastPerf(exId){
+function lastPerf(exId,old){
   for(var i=S.sessions.length-1;i>=0;i--){
-    var ss=S.sessions[i];var a=ss.sets&&ss.sets[exId];
+    var ss=S.sessions[i];if(inRun(ss)===!!old)continue;var a=ss.sets&&ss.sets[exId];
     if(a){for(var j=0;j<a.length;j++){if(num(a[j].reps)>0)return {sets:a,date:ss.date,mode:(ss.mode&&ss.mode[exId])||'bw'};}}
   }
   return null;
@@ -532,8 +540,15 @@ function suggest(ex,p,last,s){
   var mode=modeOf(ex,s,last);
   var rir=exRir(ex,p,s);
   if(!last){
+    var ref=(p.key==='reentry'||p.key==='ramp')?lastPerf(ex.id,true):null;
+    if(ref){
+      var rt=0;ref.sets.forEach(function(r){if(num(r.reps)&&num(r.kg)>rt)rt=num(r.kg);});
+      var refNoKg=noKgFor(ex,ex.kind==='bw'?ref.mode:'');
+      if(!refNoKg&&rt>0&&ref.mode!=='assist'){var rk=rnd(rt*(p.key==='reentry'?0.65:0.85),ex.inc);return {kind:'new',kg:rk,text:'Last logged ('+shortDate(ref.date)+'): '+lastStr(ref,ex)+'. Start around '+rk+' kg and stop '+rir+' reps short. Too easy? Add a little on the next set.'};}
+      return {kind:'new',kg:null,text:'Last logged ('+shortDate(ref.date)+'): '+lastStr(ref,ex)+'. Go easier than that today — stop '+rir+' reps short.'};
+    }
+    if(p.key==='reentry'&&!noKgFor(ex,mode))return {kind:'new',kg:null,text:'First time back — pick a weight you could lift for '+rir+' more reps. About half your old weight is a good start.'};
     if(noKgFor(ex,mode))return {kind:'new',kg:null,text:'First log — find your reps, stopping '+rir+' short of failure.'};
-    if(p.key==='cal')return {kind:'new',kg:null,text:'Start around 80% of your pre-break weight. Stop '+rir+' reps short of failure.'};
     return {kind:'new',kg:null,text:'First log — pick a weight for '+ex.hi+' reps with '+rir+' in reserve.'};
   }
   var top=0,allTop=true,anyLow=false,cnt=0;
@@ -572,13 +587,13 @@ function lastStr(last,ex){
 
 function roundDone(){
   var set={};
-  S.sessions.forEach(function(x){if(CORE.indexOf(x.day)<0)return;set[x.day]=1;if(CORE.every(function(c){return set[c];}))set={};});
+  runSessions().forEach(function(x){if(CORE.indexOf(x.day)<0)return;set[x.day]=1;if(CORE.every(function(c){return set[c];}))set={};});
   return set;
 }
 function nextDay(){var set=roundDone();for(var i=0;i<CORE.length;i++){if(!set[CORE[i]])return CORE[i];}return 'A';}
 var viewDay=null;
 function pickDay(c){viewDay=(c===nextDay())?null:c;render();}
-function extraThisWeek(){var w=where();if(!w.started)return false;var f=false;S.sessions.forEach(function(x){if(x.day==='E'&&x.block===w.block&&x.week===w.week)f=true;});return f;}
+function extraThisWeek(){var w=where();if(!w.started)return false;var f=false;runSessions().forEach(function(x){if(x.day==='E'&&x.block===w.block&&x.week===w.week)f=true;});return f;}
 function streak(){
   var set={};S.sessions.forEach(function(x){set[x.date]=1;});
   var d=new Date();d.setDate(d.getDate()-1);var c=0;
@@ -587,7 +602,7 @@ function streak(){
 }
 function weekCount(){
   var w=where();if(!w.started)return 0;var c=0;
-  S.sessions.forEach(function(x){if(x.block===w.block&&x.week===w.week&&CORE.indexOf(x.day)>=0)c++;});
+  runSessions().forEach(function(x){if(x.block===w.block&&x.week===w.week&&CORE.indexOf(x.day)>=0)c++;});
   return c;
 }
 function estMin(d){var t=8*60;d.ex.forEach(function(e){if(e.unlock)return;t+=e.sets*(e.rest+60)*(e.side?1.5:1);});return Math.round(t/300)*5;}
@@ -858,17 +873,17 @@ function viewToday(){
   if(summary)h+=summaryCard();
   var w=where(),p=phase(w.block,w.week);
   if(w.started&&w.block>2)h+='<div class="alert" style="--c:#FFC24B"><div>🧭</div><div><b>Program review due.</b> Both blocks are done — send your coach a check-in before starting a new block.</div></div>';
-  h+='<section class="card phase" style="--c:'+p.color+'"><div class="eyebrow">'+(w.started?'Block '+w.block+' · Week '+w.week+' of 7':'Week 1 starts with your first session')+'</div><div class="ph">'+p.label+'</div><div class="pr">Effort: stop <b>'+p.lo+'–'+p.hi+' reps</b> short of failure</div><div class="pn">'+p.note+'</div></section>';
+  h+='<section class="card phase" style="--c:'+p.color+'"><div class="eyebrow">'+(w.started?'Block '+w.block+' · Week '+w.week+' of 7':'Week 1 starts with your first session')+'</div><div class="ph">'+p.label+'</div><div class="pr">Effort: stop <b>'+rirTxt(p.lo,p.hi)+' reps</b> short of failure'+(p.key==='reentry'?' · <b>2 sets</b> per exercise':'')+'</div><div class="pn">'+p.note+'</div></section>';
   var nx=nextDay(),sel=(viewDay&&CORE.indexOf(viewDay)>=0)?viewDay:nx,nd=dayById(sel),rdn=roundDone();
   var strip='<div class="round">';CORE.forEach(function(c){strip+='<button class="rd'+(rdn[c]?' done':'')+(c===nx?' now':'')+(c===sel&&c!==nx?' sel':'')+'" onclick="pickDay(\''+c+'\')">Day '+c+(rdn[c]?' ✓':'')+'</button>';});strip+='</div>';
   h+='<section class="card next"><div class="nd">'+(sel===nx?'UP NEXT · IN ORDER':'DAY '+sel+' · OUT OF ORDER')+'</div>'+strip;
   if(sel!==nx)h+='<div class="ooo">Your order stays the same — Day '+nx+' is still next.<button onclick="pickDay(\''+nx+'\')">Back to Day '+nx+'</button></div>';
   h+='<div style="height:10px"></div><div class="nt">'+nd.name+' · '+nd.title+'</div><div class="nf">'+nd.focus+' · ~'+estMin(nd)+' min</div><div class="nl">';
-  nd.ex.forEach(function(e){if(e.unlock)return;h+='<div>'+esc(e.name)+'<span>'+e.sets+' × '+e.lo+'–'+e.hi+'</span></div>';});
+  nd.ex.forEach(function(e){if(e.unlock)return;h+='<div>'+esc(e.name)+'<span>'+effSets(e,{low:false},p)+' × '+e.lo+'–'+e.hi+'</span></div>';});
   h+='</div><button class="btn" onclick="startDay(\''+nd.id+'\')">Start '+nd.name+'</button></section>';
-  h+='<div class="stats"><div class="stat"><div class="sv">'+weekCount()+'<span class="muted" style="font-size:15px"> / 4</span></div><div class="sl">Sessions this week'+(extraThisWeek()?' <span style="color:var(--ok)">+ Day 5 ✓</span>':'')+'</div></div><div class="stat"><div class="sv">'+S.sessions.length+'</div><div class="sl">Sessions logged</div></div></div>';
+  h+='<div class="stats"><div class="stat"><div class="sv">'+weekCount()+'<span class="muted" style="font-size:15px"> / 4</span></div><div class="sl">Sessions this week'+(extraThisWeek()?' <span style="color:var(--ok)">+ Day 5 ✓</span>':'')+'</div></div><div class="stat"><div class="sv">'+runSessions().length+'</div><div class="sl">Sessions logged'+(S.restartFrom?' since restart':'')+'</div></div></div>';
   var e5=dayById('E');
-  h+='<section class="card"><div class="dh"><b>Optional · Day 5</b><span>~'+estMin(e5)+' min</span></div><div class="muted" style="font-size:12px;line-height:1.5;margin-bottom:12px">Abs, side delts, rear delts, rotator cuff and arms. Add it any week you have the time — it doesn\'t change your A → B → C → D order.</div><button class="btn ghost" onclick="startDay(\'E\')">'+(extraThisWeek()?'Do Day 5 again':'Add Day 5 this week')+'</button></section>';
+  h+='<section class="card"><div class="dh"><b>Optional · Day 5</b><span>~'+estMin(e5)+' min</span></div><div class="muted" style="font-size:12px;line-height:1.5;margin-bottom:12px">Abs, side delts, rear delts, rotator cuff and arms. '+(day5Locked()?'It unlocks in <b>week 5</b>. During the comeback, recovery from A–D comes first.</div></section>':'Add it any week you have the time — it doesn\'t change your A → B → C → D order.</div><button class="btn ghost" onclick="startDay(\'E\')">'+(extraThisWeek()?'Do Day 5 again':'Add Day 5 this week')+'</button></section>');
   if(S.sessions.length){var l=S.sessions[S.sessions.length-1];var ld=dayById(l.day);h+='<div class="muted" style="font-size:12px;text-align:center">Last session: '+ld.name+' · '+shortDate(l.date)+'</div>';}
   return h;
 }
@@ -885,7 +900,7 @@ function summaryCard(){
 function viewSession(){
   var s=S.active,d=dayById(s.day),p=phase(s.block,s.week);
   var lo=p.lo+(s.low?1:0),hi=p.hi+(s.low?1:0);
-  var h='<section class="card phase" style="--c:'+p.color+'"><div class="sh"><div><div class="eyebrow" style="color:'+p.color+'">Block '+s.block+' · Week '+s.week+' · '+p.label+'</div><div class="sht">'+d.name+' · '+d.title+'</div><div class="shs">Stop '+lo+'–'+hi+' reps short of failure</div></div>';
+  var h='<section class="card phase" style="--c:'+p.color+'"><div class="sh"><div><div class="eyebrow" style="color:'+p.color+'">Block '+s.block+' · Week '+s.week+' · '+p.label+'</div><div class="sht">'+d.name+' · '+d.title+'</div><div class="shs">Stop '+rirTxt(lo,hi)+' reps short of failure</div></div>';
   h+='<button class="x'+(armed==='cancel'?' arm':'')+'" onclick="cancelSession()">'+(armed==='cancel'?'Tap to discard':'Discard')+'</button></div>';
   h+='</section>';
   // warm-up
@@ -985,22 +1000,22 @@ function spark(pts){
 // ----- PLAN -----
 function viewPlan(){
   var w=where();
-  var h='<section class="card"><div class="eyebrow">Program length · 14 weeks</div><div style="font-size:13px;line-height:1.55;color:#C9CDD6">Two blocks of 7 weeks on the same exercises, so progress is measurable. <b style="color:var(--tx)">Block 1:</b> 2 calibration weeks → 4 build weeks → deload. <b style="color:var(--tx)">Block 2:</b> 6 build weeks → deload. Then we review together and decide what changes.</div>';
+  var h='<section class="card"><div class="eyebrow">Program length · 14 weeks</div><div style="font-size:13px;line-height:1.55;color:#C9CDD6">Two blocks of 7 weeks on the same exercises, so progress is measurable. <b style="color:var(--tx)">Block 1 (comeback):</b> 2 re-entry weeks (2 sets, light) → 2 ramp-up weeks (full sets) → 3 build weeks. No deload — you start fresh. <b style="color:var(--tx)">Block 2:</b> 6 build weeks → deload. Then we review together and decide what changes.</div>';
   for(var b=1;b<=2;b++){
     h+='<div class="eyebrow" style="margin:14px 0 0">Block '+b+'</div><div class="tl">';
     for(var k=1;k<=7;k++){
       var p=phase(b,k);var cur=w.started&&w.block===b&&w.week===k;var past=w.started&&(b<w.block||(b===w.block&&k<w.week));
-      h+='<div class="tw'+(cur?' cur':'')+(past?' past':'')+'" style="--c:'+p.color+'">'+k+'<small>'+(p.key==='cal'?'CAL':(p.key==='deload'?'DEL':'BUILD'))+'</small></div>';
+      h+='<div class="tw'+(cur?' cur':'')+(past?' past':'')+'" style="--c:'+p.color+'">'+k+'<small>'+({reentry:'BACK',ramp:'RAMP',deload:'DEL'}[p.key]||'BUILD')+'</small></div>';
     }
     h+='</div>';
   }
-  h+='<div class="legend"><span><i style="background:#5B9DFF"></i>Calibration</span><span><i style="background:#FF6B2C"></i>Build</span><span><i style="background:#3DD6C4"></i>Deload</span></div>';
+  h+='<div class="legend"><span><i style="background:#5B9DFF"></i>Re-entry</span><span><i style="background:#9B7BFF"></i>Ramp-up</span><span><i style="background:#FF6B2C"></i>Build</span><span><i style="background:#3DD6C4"></i>Deload</span></div>';
   if(w.started)h+='<div class="row2 mt"><button class="btn ghost sm" onclick="shiftWeek(-1)">◀ Week back</button><button class="btn ghost sm" onclick="shiftWeek(1)">Week forward ▶</button></div>';
   else h+='<div class="muted mt" style="font-size:12px">Week 1 begins on the Saturday of your first session.</div>';
   h+='</section>';
   h+='<section class="card"><div class="eyebrow">Default week</div>';
   [['Saturday','Day A · Lower'],['Monday','Day B · Upper'],['Tuesday','Day C · Lower'],['Wednesday','Day D · Upper'],['Friday','Day 5 · Optional']].forEach(function(x){h+='<div class="prow">'+x[0]+'<span>'+x[1]+'</span></div>';});
-  h+='<div class="muted mt" style="font-size:12px;line-height:1.5">Always in order: A → B → C → D, then repeat. If you miss a day, the app keeps it waiting. Day 5 is optional — add it any week.</div></section>';
+  h+='<div class="muted mt" style="font-size:12px;line-height:1.5">Always in order: A → B → C → D, then repeat. If you miss a day, the app keeps it waiting. Day 5 is optional — it unlocks in week 5.</div></section>';
   PROGRAM.forEach(function(d){
     h+='<section class="card"><div class="dh"><b>'+d.name+' · '+d.title+'</b><span>~'+estMin(d)+' min</span></div>';
     d.ex.forEach(function(e){h+='<div class="prow">'+esc(e.name)+(e.main?' <span class="tag" style="margin-left:4px">MAIN</span>':'')+(e.unlock?' <span class="tag t2" style="margin-left:4px">BLOCK 2</span>':'')+'<span>'+e.sets+' × '+e.lo+'–'+e.hi+(e.side?' /side':'')+'</span></div>';});
