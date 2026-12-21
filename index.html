@@ -390,7 +390,14 @@ function applyCoach(){
   var t=c.travel;S.travel=(t&&t.id&&!S.travelResumed[t.id])?{id:t.id,from:t.from,until:t.until,workouts:t.workouts||[],food:t.food||'',done:S.travelDone[t.id]||{}}:null;
   applyProgram();
   var rs=c.restart;
-  if(rs&&rs.id&&rs.from&&S.restartId!==rs.id){S.restartId=rs.id;S.restartFrom=rs.from;S.start=null;S.active=null;viewDay=null;save();}
+  if(rs&&rs.id&&rs.from&&S.restartId!==rs.id){
+    // Already training since the restart date (e.g. a phone that was offline)? Keep its weeks; only reset a phone with nothing logged since.
+    var since=S.sessions.filter(function(x){return String(x.date)>=rs.from;});
+    S.restartId=rs.id;S.restartFrom=rs.from;
+    if(!since.length){S.start=null;if(S.active&&String(S.active.date)<rs.from)S.active=null;}
+    else if(!S.start){var f=since.map(function(x){return String(x.date);}).sort()[0];S.start=isoDate(lastSaturday(parseISO(f)));}
+    viewDay=null;save();
+  }
 }
 // Sessions logged before the coach's fresh start stay in history but don't count toward the order, the week or suggestions.
 function inRun(x){return !S.restartFrom||String(x.date)>=S.restartFrom;}
