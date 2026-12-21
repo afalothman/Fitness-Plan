@@ -107,7 +107,7 @@ input[type=number]{-moz-appearance:textfield}
 .ln{font-size:14px;font-weight:700}.lv{font-size:12px;color:var(--mu);margin-top:2px}.lv b{color:var(--tx)}.up{color:var(--ok)}
 .spark{width:96px;height:32px}
 .tl{display:grid;grid-template-columns:repeat(7,1fr);gap:5px;margin-top:8px}
-.tw{text-align:center;font-size:13px;font-weight:800;padding:8px 0 6px;border-radius:9px;background:color-mix(in srgb,var(--c) 14%,transparent);color:var(--c)}
+.tw{border:0;text-align:center;font-size:13px;font-weight:800;padding:8px 0 6px;border-radius:9px;background:color-mix(in srgb,var(--c) 14%,transparent);color:var(--c)}
 .tw small{display:block;font-size:8px;letter-spacing:.06em;margin-top:2px}
 .tw.past{opacity:.4}.tw.cur{outline:2px solid var(--tx)}
 .legend{display:flex;flex-wrap:wrap;gap:12px;font-size:11px;color:var(--mu);margin-top:10px}.legend i{display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:5px}
@@ -124,8 +124,8 @@ input[type=number]{-moz-appearance:textfield}
 <script>
 // Ahmed Training — plain workout app. Data stays on this phone (same storage as before, so old workouts carry over).
 var KEY='ahmedTraining.gh.v1';
-var PLAN_FROM='2026-12-05'; // week 1 of the comeback plan
-var TOTAL_WEEKS=14;
+var PLAN_FROM='2026-12-19'; // week 1 of the plan (fresh start, Sat 19 Dec)
+var TOTAL_WEEKS=12;
 function fresh(){return {v:4,updatedAt:0,start:null,sessions:[],active:null,steps:{}};}
 function norm(o){
   if(!o||typeof o!=='object')o=fresh();
@@ -137,8 +137,8 @@ function norm(o){
 }
 function load(){try{var r=localStorage.getItem(KEY);if(r)return norm(JSON.parse(r));}catch(e){}return fresh();}
 var S=load();
-// One-time move to the new plan: the first two weeks (from Sat 5 Dec) are done.
-try{if(localStorage.getItem('ahmedTraining.plan')!=='3'){S.start=PLAN_FROM;localStorage.setItem('ahmedTraining.plan','3');cache();}}catch(e){}
+// One-time clean start (Dec 21): old workouts and weights are cleared; a copy is kept on the phone just in case.
+try{if(localStorage.getItem('ahmedTraining.plan')!=='4'){var old=localStorage.getItem(KEY);if(old)localStorage.setItem('ahmedTraining.preReset',old);S=fresh();S.start=PLAN_FROM;localStorage.setItem('ahmedTraining.plan','4');cache();}}catch(e){}
 if(S.active&&!S.active.editId)S.active.week=weekOf(S.active.date);
 function cache(){try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){toast('Could not save — storage full?');}}
 function save(){S.updatedAt=Date.now();cache();}
@@ -244,14 +244,13 @@ function shortDate(s){var d=parseISO(s);var m=['Jan','Feb','Mar','Apr','May','Ju
 function weekOf(dateStr){if(!S.start)return 1;var n=daysBetween(parseISO(S.start),parseISO(dateStr));return Math.max(1,Math.floor(n/7)+1);}
 function curWeek(){return weekOf(isoDate(new Date()));}
 function phase(w){
-  if(w<=2)return {key:'reentry',label:'Re-entry',rir:w===1?'4':'3–4',color:'#5B9DFF',note:'Light weeks: 2 sets per exercise.'};
-  if(w<=4)return {key:'ramp',label:'Ramp-up',rir:'2–3',color:'#9B7BFF',note:w===3?'Full sets are back. Add weight only when every set reaches the top reps. Form first, no grinding.':'Last ramp-up week. What you lift now is your starting point for the build weeks.'};
+  if(w<=2)return {key:'ramp',label:'Ramp-up',rir:'2–3',color:'#9B7BFF',note:w===1?'Find your working weights. Pick weights you can lift for the top reps with 2–3 left in the tank. Form first, no grinding.':'Last ramp-up week. Add weight where every set hit the top reps. What you lift now is your starting point for the build weeks.'};
   if(w===TOTAL_WEEKS)return {key:'deload',label:'Deload',rir:'3–4',color:'#3DD6C4',note:'Recovery week: half the sets, one step lighter. You come back stronger next block.'};
-  if(w>TOTAL_WEEKS)return {key:'build',label:'Build',rir:'1–2',color:'#FF6B2C',note:'The 14-week plan is done. Keep training as normal — time to plan the next block.'};
+  if(w>TOTAL_WEEKS)return {key:'build',label:'Build',rir:'1–2',color:'#FF6B2C',note:'The 12-week plan is done. Keep training as normal — time to plan the next block.'};
   return {key:'build',label:'Build',rir:'1–2',color:'#FF6B2C',note:'Beat last time: add reps until every set hits the top, then go up one step. Main lifts stop 2 short — never grind them.'};
 }
 function exRir(ex,p){return (p.key==='build'&&ex.main)?'2':p.rir;}
-function effSets(ex,p){var n=ex.sets;if(p.key==='deload')n=Math.ceil(n/2);if(p.key==='reentry')n=Math.min(n,2);return n;}
+function effSets(ex,p){var n=ex.sets;if(p.key==='deload')n=Math.ceil(n/2);return n;}
 
 // ===== HELPERS =====
 function esc(v){return String(v==null?'':v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
@@ -436,7 +435,7 @@ function fillSet(e,i){
   if(document.activeElement&&document.activeElement.blur)document.activeElement.blur();
   startRest(e);render();
 }
-function repsDone(e,i){var r=rowOf(e,i);if(num(r.reps)>0&&!(S.active&&S.active.editId))startRest(e);}
+function repsDone(e,i){if(!S.active)return;var r=rowOf(e,i);if(num(r.reps)>0&&!S.active.editId)setTimeout(function(){if(S.active)startRest(e);},400);} // delayed so a tap that closes the keyboard still lands
 function addSet(e,n){rowOf(e,n);save();render();}
 function setStep(id,v){S.steps[id]=num(v);save();render();toast('Step saved: '+num(v)+' kg');}
 function setMode(id,m){S.active.mode[id]=m;save();render();}
@@ -464,7 +463,7 @@ function finishSession(){
   for(var k in s.sets){if(!s.sets.hasOwnProperty(k))continue;var a=s.sets[k].filter(function(r){return num(r.reps)>0;});if(a.length){clean[k]=a.map(function(r){return {kg:r.kg===''?'':String(num(r.kg)),reps:String(num(r.reps))};});sets+=a.length;}}
   if(!sets){toast('Log at least one set first');return;}
   s.sets=clean;stopRest();
-  if(s.editId){var eid=s.editId;delete s.editId;for(var q=0;q<S.sessions.length;q++){if(S.sessions[q].id===eid){S.sessions[q]=s;break;}}S.active=null;save();toast('Workout updated');render();return;}
+  if(s.editId){var eid=s.editId;delete s.editId;for(var q=0;q<S.sessions.length;q++){if(S.sessions[q].id===eid){S.sessions[q]=s;break;}}S.active=null;save();toast('Workout updated');histWeek=weekOf(s.date);tab='hist';render();return;}
   for(var id in clean){if(!clean.hasOwnProperty(id))continue;var b=bestSet(clean[id]);if(!b)continue;var prev=null;S.sessions.forEach(function(x){var pb=bestSet(x.sets&&x.sets[id]);if(pb&&(!prev||pb.v>prev.v))prev=pb;});if(prev&&b.v>prev.v+0.01){var ex=findEx(id);prs.push({name:ex?ex.name:id,kg:b.kg,reps:b.reps});}}
   s.end=Date.now();S.sessions.push(s);S.active=null;
   summary={id:s.id,day:s.day,sets:sets,mins:Math.max(1,Math.round((s.end-s.startTs)/60000)),prs:prs};
@@ -522,10 +521,16 @@ function viewHist(){
   });
   if(!any)h+='<div class="muted" style="font-size:13px;padding:6px 0">Your best sets will show here after your first workout.</div>';
   h+='</section>';
-  h+='<section class="card"><div class="eyebrow">Workout history</div>';
-  if(!S.sessions.length)h+='<div class="muted" style="font-size:13px;padding:6px 0">Your finished workouts will appear here.</div>';
-  for(var i=S.sessions.length-1;i>=0;i--){
-    var ss=S.sessions[i],d=dayById(ss.day),o=openHist[ss.id];
+  var head=h;h='';
+  var cw=Math.min(curWeek(),TOTAL_WEEKS),maxW=Math.max(cw,histWeekMax());if(!histWeek||histWeek>maxW)histWeek=cw;
+  h+='<section class="card"><div class="eyebrow">Workouts by week · tap a week</div><div class="tl">';
+  for(var k=1;k<=Math.max(TOTAL_WEEKS,maxW);k++){var pk=phase(k),has=planSessions().some(function(x){return weekOf(x.date)===k;});h+='<button class="tw'+(k===histWeek?' cur':'')+(k>maxW?' past':'')+'" style="--c:'+pk.color+'" onclick="histWeek='+k+';render()">'+k+'<small>'+(has?'●':'&nbsp;')+'</small></button>';}
+  h+='</div>';
+  var wk=S.sessions.filter(function(x){return inPlan(x)&&weekOf(x.date)===histWeek;});
+  h+='<div class="dh" style="margin-top:14px">WEEK '+histWeek+' · '+phase(histWeek).label.toUpperCase()+'</div>';
+  if(!wk.length)h+='<div class="muted" style="font-size:13px;padding:6px 0">No workouts logged in week '+histWeek+'.</div>';
+  for(var i=wk.length-1;i>=0;i--){
+    var ss=wk[i],d=dayById(ss.day),o=openHist[ss.id];
     h+='<div class="hrow"><button class="hi" style="text-align:left" onclick="toggleHist('+ss.id+')"><div class="hd">'+d.name+' · '+d.title+' <span class="muted">'+(o?'−':'+')+'</span></div><div class="hm">'+shortDate(ss.date)+' · '+countDone(ss)+' sets</div></button><button class="eb" onclick="editSession('+ss.id+')">Edit</button></div>';
     if(o){
       h+='<div class="hx">';
@@ -534,8 +539,9 @@ function viewHist(){
       h+='<button class="btn danger sm mt" onclick="deleteSession('+ss.id+')">'+(armed==='del'+ss.id?'Tap again to delete':'Delete workout')+'</button></div>';
     }
   }
-  return h+'</section>';
+  return h+'</section>'+head;
 }
+var histWeek=0;function histWeekMax(){var m=1;planSessions().forEach(function(x){var w=weekOf(x.date);if(w>m)m=w;});return m;}
 function toggleHist(id){openHist[id]=!openHist[id];render();}
 function spark(pts){
   if(pts.length<2)return '<svg class="spark"></svg>';
@@ -548,9 +554,9 @@ function spark(pts){
 // ----- PLAN -----
 function viewPlan(){
   var w=curWeek();
-  var h='<section class="card"><div class="eyebrow">Plan · 14 weeks</div><div style="font-size:13px;line-height:1.55;color:#C9CDD6;margin-top:6px">Weeks 1–2 re-entry (done) → 2 ramp-up weeks → 9 build weeks → 1 deload week. Same exercises all the way, so every number is comparable.</div><div class="tl">';
-  for(var k=1;k<=TOTAL_WEEKS;k++){var p=phase(k);h+='<div class="tw'+(k===w?' cur':'')+(k<w?' past':'')+'" style="--c:'+p.color+'">'+k+'<small>'+({reentry:'BACK',ramp:'RAMP',deload:'DEL'}[p.key]||'BUILD')+'</small></div>';}
-  h+='</div><div class="legend"><span><i style="background:#5B9DFF"></i>Re-entry</span><span><i style="background:#9B7BFF"></i>Ramp-up</span><span><i style="background:#FF6B2C"></i>Build</span><span><i style="background:#3DD6C4"></i>Deload</span></div>';
+  var h='<section class="card"><div class="eyebrow">Plan · 12 weeks</div><div style="font-size:13px;line-height:1.55;color:#C9CDD6;margin-top:6px">2 ramp-up weeks → 9 build weeks → 1 deload week. Started Sat 19 Dec. Same exercises all the way, so every number is comparable.</div><div class="tl">';
+  for(var k=1;k<=TOTAL_WEEKS;k++){var p=phase(k);h+='<button onclick="histWeek='+k+';setTab(\'hist\')" class="tw'+(k===w?' cur':'')+(k<w?' past':'')+'" style="--c:'+p.color+'">'+k+'<small>'+({reentry:'BACK',ramp:'RAMP',deload:'DEL'}[p.key]||'BUILD')+'</small></button>';}
+  h+='</div><div class="muted" style="font-size:12px;margin-top:6px">Tap a week to see and edit its workouts.</div><div class="legend"><span><i style="background:#9B7BFF"></i>Ramp-up</span><span><i style="background:#FF6B2C"></i>Build</span><span><i style="background:#3DD6C4"></i>Deload</span></div>';
   h+='<div class="row2 mt"><button class="btn ghost sm" onclick="shiftWeek(-1)">◀ Week back</button><button class="btn ghost sm" onclick="shiftWeek(1)">Week forward ▶</button></div>';
   h+='<div class="muted" style="font-size:12px;margin-top:8px">Weeks start on Saturday. Use these if a trip or a missed week puts you off schedule.</div></section>';
   h+='<section class="card"><div class="eyebrow">How progress works</div><div style="font-size:13px;line-height:1.55;color:#C9CDD6;margin-top:6px">Each exercise has one target: the top reps (e.g. ≤12). Keep the same weight and add reps. When <b>every</b> set hits the top, the app tells you to go up <b>one step</b> — the step you set for that machine. Set it once per exercise; it\'s remembered.</div></section>';
