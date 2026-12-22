@@ -139,7 +139,7 @@ function load(){try{var r=localStorage.getItem(KEY);if(r)return norm(JSON.parse(
 var S=load();
 // One-time clean start (Dec 21): old workouts and weights are cleared; a copy is kept on the phone just in case.
 try{if(localStorage.getItem('ahmedTraining.plan')!=='4'){var old=localStorage.getItem(KEY);if(old)localStorage.setItem('ahmedTraining.preReset',old);S=fresh();S.start=PLAN_FROM;localStorage.setItem('ahmedTraining.plan','4');cache();}}catch(e){}
-if(S.active&&!S.active.editId)S.active.week=weekOf(S.active.date);
+if(S.active&&!S.active.editId){var rn0=renumber();S.active.week=(S.active.day==='E'&&rn0.core===0&&rn0.w>1)?rn0.w-1:rn0.w;}
 function cache(){try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){toast('Could not save — storage full?');}}
 function save(){S.updatedAt=Date.now();cache();}
 
@@ -242,7 +242,19 @@ function parseISO(s){var p=String(s).split('-');return new Date(+p[0],+p[1]-1,+p
 function daysBetween(a,b){var x=new Date(a.getFullYear(),a.getMonth(),a.getDate());var y=new Date(b.getFullYear(),b.getMonth(),b.getDate());return Math.round((y-x)/86400000);}
 function shortDate(s){var d=parseISO(s);var m=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];var w=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];return w[d.getDay()]+' '+d.getDate()+' '+m[d.getMonth()];}
 function weekOf(dateStr){if(!S.start)return 1;var n=daysBetween(parseISO(S.start),parseISO(dateStr));return Math.max(1,Math.floor(n/7)+1);}
-function curWeek(){return weekOf(isoDate(new Date()));}
+// A week ends only when all four days (A, B, C, D) are done — never by the calendar.
+// Day 5 counts toward the week it follows (done after D, before the next A → still that week).
+function renumber(){
+  var list=planSessions().slice().sort(function(a,b){return a.date<b.date?-1:(a.date>b.date?1:a.id-b.id);});
+  var w=1,set={},core=0;
+  list.forEach(function(x){
+    if(CORE.indexOf(x.day)<0){x.week=(core===0&&w>1)?w-1:w;return;}
+    x.week=w;set[x.day]=1;core++;
+    if(CORE.every(function(c){return set[c];})){w++;set={};core=0;}
+  });
+  return {w:w,set:set,core:core};
+}
+function curWeek(){return renumber().w;}
 function phase(w){
   if(w<=2)return {key:'ramp',label:'Ramp-up',rir:'2–3',color:'#9B7BFF',note:w===1?'Find your working weights. Pick weights you can lift for the top reps with 2–3 left in the tank. Form first, no grinding.':'Last ramp-up week. Add weight where every set hit the top reps. What you lift now is your starting point for the build weeks.'};
   if(w===TOTAL_WEEKS)return {key:'deload',label:'Deload',rir:'3–4',color:'#3DD6C4',note:'Recovery week: half the sets, one step lighter. You come back stronger next block.'};
@@ -302,11 +314,11 @@ function suggest(ex,p,last,s){
   return {kind:'same',kg:kg,reps:Math.min(top,lastReps+1),text:'Same '+kg+' kg — beat last time by a rep. Goal: '+top+' on every set, then go up.'};
 }
 
-function roundDone(){var set={};planSessions().forEach(function(x){if(CORE.indexOf(x.day)<0)return;set[x.day]=1;if(CORE.every(function(c){return set[c];}))set={};});return set;}
+function roundDone(){return renumber().set;}
 function nextDay(){var set=roundDone();for(var i=0;i<CORE.length;i++){if(!set[CORE[i]])return CORE[i];}return 'A';}
-function weekSessions(){var w=curWeek();return planSessions().filter(function(x){return weekOf(x.date)===w;});}
+function weekSessions(){var r=renumber(),w=r.w;return planSessions().filter(function(x){return x.week===w;});}
 function weekCount(){return weekSessions().filter(function(x){return CORE.indexOf(x.day)>=0;}).length;}
-function extraThisWeek(){return weekSessions().some(function(x){return x.day==='E';});}
+function extraThisWeek(){var r=renumber(),w=(r.core===0&&r.w>1)?r.w-1:r.w;return planSessions().some(function(x){return x.day==='E'&&x.week===w;});}
 function estMin(d,p){var t=6*60;d.ex.forEach(function(e){t+=effSets(e,p)*(e.rest+50)*(e.side?1.5:1);});return Math.round(t/300)*5;}
 function countDone(s){var c=0;for(var k in s.sets){if(!s.sets.hasOwnProperty(k))continue;s.sets[k].forEach(function(r){if(num(r.reps)>0)c++;});}return c;}
 function bestSet(arr){var b=null;(arr||[]).forEach(function(r){var k=num(r.kg),p=num(r.reps);if(k>0&&p>0){var v=e1(k,p);if(!b||v>b.v)b={v:v,kg:k,reps:p};}});return b;}
@@ -444,7 +456,7 @@ function toggleSwap(id){if(!S.active)return;S.active.swap[id]=!S.active.swap[id]
 function startDay(id){
   if(S.active){resumeSession();return;}
   var today=isoDate(new Date());if(!S.start)S.start=PLAN_FROM;
-  S.active={id:Date.now(),day:id,date:today,block:1,week:weekOf(today),startTs:Date.now(),sets:{},mode:{},swap:{},note:''};
+  var rn=renumber();S.active={id:Date.now(),day:id,date:today,block:1,week:(id==='E'&&rn.core===0&&rn.w>1)?rn.w-1:rn.w,startTs:Date.now(),sets:{},mode:{},swap:{},note:''};
   sessHidden=false;viewDay=null;summary=null;save();document.getElementById('scroll').scrollTop=0;render();
 }
 function leaveSession(){sessHidden=true;viewDay=null;document.getElementById('scroll').scrollTop=0;render();}
@@ -453,7 +465,7 @@ function cancelSession(){if(!arm('cancel'))return;S.active=null;sessHidden=false
 function editSession(id){
   if(S.active){toast(S.active.editId?'Finish the edit you started first':'Finish or discard the workout in progress first');return;}
   var ss=null;S.sessions.forEach(function(x){if(x.id===id)ss=x;});if(!ss)return;
-  var a=JSON.parse(JSON.stringify(ss));a.editId=ss.id;if(!a.sets)a.sets={};if(!a.mode)a.mode={};if(!a.swap)a.swap={};if(a.note==null)a.note='';a.week=weekOf(a.date);
+  var a=JSON.parse(JSON.stringify(ss));a.editId=ss.id;if(!a.sets)a.sets={};if(!a.mode)a.mode={};if(!a.swap)a.swap={};if(a.note==null)a.note='';renumber();a.week=ss.week||1;
   S.active=a;sessHidden=false;tab='today';summary=null;save();document.getElementById('scroll').scrollTop=0;render();
 }
 function deleteSession(id){if(!arm('del'+id))return;S.sessions=S.sessions.filter(function(x){return x.id!==id;});save();toast('Workout deleted');render();}
@@ -463,7 +475,7 @@ function finishSession(){
   for(var k in s.sets){if(!s.sets.hasOwnProperty(k))continue;var a=s.sets[k].filter(function(r){return num(r.reps)>0;});if(a.length){clean[k]=a.map(function(r){return {kg:r.kg===''?'':String(num(r.kg)),reps:String(num(r.reps))};});sets+=a.length;}}
   if(!sets){toast('Log at least one set first');return;}
   s.sets=clean;stopRest();
-  if(s.editId){var eid=s.editId;delete s.editId;for(var q=0;q<S.sessions.length;q++){if(S.sessions[q].id===eid){S.sessions[q]=s;break;}}S.active=null;save();toast('Workout updated');histWeek=weekOf(s.date);tab='hist';render();return;}
+  if(s.editId){var eid=s.editId;delete s.editId;for(var q=0;q<S.sessions.length;q++){if(S.sessions[q].id===eid){S.sessions[q]=s;break;}}S.active=null;save();toast('Workout updated');renumber();histWeek=s.week||1;tab='hist';render();return;}
   for(var id in clean){if(!clean.hasOwnProperty(id))continue;var b=bestSet(clean[id]);if(!b)continue;var prev=null;S.sessions.forEach(function(x){var pb=bestSet(x.sets&&x.sets[id]);if(pb&&(!prev||pb.v>prev.v))prev=pb;});if(prev&&b.v>prev.v+0.01){var ex=findEx(id);prs.push({name:ex?ex.name:id,kg:b.kg,reps:b.reps});}}
   s.end=Date.now();S.sessions.push(s);S.active=null;
   summary={id:s.id,day:s.day,sets:sets,mins:Math.max(1,Math.round((s.end-s.startTs)/60000)),prs:prs};
@@ -524,9 +536,9 @@ function viewHist(){
   var head=h;h='';
   var cw=Math.min(curWeek(),TOTAL_WEEKS),maxW=Math.max(cw,histWeekMax());if(!histWeek||histWeek>maxW)histWeek=cw;
   h+='<section class="card"><div class="eyebrow">Workouts by week · tap a week</div><div class="tl">';
-  for(var k=1;k<=Math.max(TOTAL_WEEKS,maxW);k++){var pk=phase(k),has=planSessions().some(function(x){return weekOf(x.date)===k;});h+='<button class="tw'+(k===histWeek?' cur':'')+(k>maxW?' past':'')+'" style="--c:'+pk.color+'" onclick="histWeek='+k+';render()">'+k+'<small>'+(has?'●':'&nbsp;')+'</small></button>';}
+  for(var k=1;k<=Math.max(TOTAL_WEEKS,maxW);k++){var pk=phase(k),has=planSessions().some(function(x){return x.week===k;});h+='<button class="tw'+(k===histWeek?' cur':'')+(k>maxW?' past':'')+'" style="--c:'+pk.color+'" onclick="histWeek='+k+';render()">'+k+'<small>'+(has?'●':'&nbsp;')+'</small></button>';}
   h+='</div>';
-  var wk=S.sessions.filter(function(x){return inPlan(x)&&weekOf(x.date)===histWeek;});
+  renumber();var wk=S.sessions.filter(function(x){return inPlan(x)&&x.week===histWeek;});
   h+='<div class="dh" style="margin-top:14px">WEEK '+histWeek+' · '+phase(histWeek).label.toUpperCase()+'</div>';
   if(!wk.length)h+='<div class="muted" style="font-size:13px;padding:6px 0">No workouts logged in week '+histWeek+'.</div>';
   for(var i=wk.length-1;i>=0;i--){
@@ -541,7 +553,7 @@ function viewHist(){
   }
   return h+'</section>'+head;
 }
-var histWeek=0;function histWeekMax(){var m=1;planSessions().forEach(function(x){var w=weekOf(x.date);if(w>m)m=w;});return m;}
+var histWeek=0;function histWeekMax(){var m=1;renumber();planSessions().forEach(function(x){if(x.week>m)m=x.week;});return m;}
 function toggleHist(id){openHist[id]=!openHist[id];render();}
 function spark(pts){
   if(pts.length<2)return '<svg class="spark"></svg>';
@@ -557,8 +569,7 @@ function viewPlan(){
   var h='<section class="card"><div class="eyebrow">Plan · 12 weeks</div><div style="font-size:13px;line-height:1.55;color:#C9CDD6;margin-top:6px">2 ramp-up weeks → 9 build weeks → 1 deload week. Started Sat 19 Dec. Same exercises all the way, so every number is comparable.</div><div class="tl">';
   for(var k=1;k<=TOTAL_WEEKS;k++){var p=phase(k);h+='<button onclick="histWeek='+k+';setTab(\'hist\')" class="tw'+(k===w?' cur':'')+(k<w?' past':'')+'" style="--c:'+p.color+'">'+k+'<small>'+({reentry:'BACK',ramp:'RAMP',deload:'DEL'}[p.key]||'BUILD')+'</small></button>';}
   h+='</div><div class="muted" style="font-size:12px;margin-top:6px">Tap a week to see and edit its workouts.</div><div class="legend"><span><i style="background:#9B7BFF"></i>Ramp-up</span><span><i style="background:#FF6B2C"></i>Build</span><span><i style="background:#3DD6C4"></i>Deload</span></div>';
-  h+='<div class="row2 mt"><button class="btn ghost sm" onclick="shiftWeek(-1)">◀ Week back</button><button class="btn ghost sm" onclick="shiftWeek(1)">Week forward ▶</button></div>';
-  h+='<div class="muted" style="font-size:12px;margin-top:8px">Weeks start on Saturday. Use these if a trip or a missed week puts you off schedule.</div></section>';
+  h+='<div class="muted" style="font-size:12px;margin-top:8px;line-height:1.5">A week moves on only when you finish all four days (A, B, C, D) — however many calendar days that takes. Miss a day and the week waits for you.</div></section>';
   h+='<section class="card"><div class="eyebrow">How progress works</div><div style="font-size:13px;line-height:1.55;color:#C9CDD6;margin-top:6px">Each exercise has one target: the top reps (e.g. ≤12). Keep the same weight and add reps. When <b>every</b> set hits the top, the app tells you to go up <b>one step</b> — the step you set for that machine. Set it once per exercise; it\'s remembered.</div></section>';
   h+='<section class="card"><div class="eyebrow">Default week</div>';
   [['Saturday','Day A · Lower'],['Monday','Day B · Upper'],['Tuesday','Day C · Lower'],['Wednesday','Day D · Upper'],['Any day','Day 5 · Optional']].forEach(function(x){h+='<div class="prow">'+x[0]+'<span>'+x[1]+'</span></div>';});
