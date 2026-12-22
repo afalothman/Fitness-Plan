@@ -360,11 +360,12 @@ function viewToday(){
   if(summary)h+=summaryCard();
   var w=curWeek(),p=phase(w);
   h+='<section class="card phase" style="--c:'+p.color+'"><div class="eyebrow">Week '+Math.min(w,TOTAL_WEEKS)+' of '+TOTAL_WEEKS+'</div><div class="ph">'+p.label+'</div><div class="pr">Stop <b>'+p.rir+' reps</b> short of failure</div><div class="pn">'+p.note+'</div></section>';
-  var nx=nextDay(),sel=viewDay||nx,nd=dayById(sel),rdn=roundDone(),e5=extraThisWeek();
+  var nx=nextDay(),d5=offer5(),def=d5?'E':nx,sel=viewDay||def,nd=dayById(sel),rdn=roundDone(),e5=extraThisWeek();
   var strip='<div class="round">';CORE.forEach(function(c){strip+='<button class="rd'+(rdn[c]?' done':'')+(c===nx?' now':'')+(c===sel&&c!==nx?' sel':'')+'" onclick="pickDay(\''+c+'\')">Day '+c+(rdn[c]?' ✓':'')+'</button>';});
   strip+='<button class="rd opt'+(e5?' done':'')+(sel==='E'?' sel':'')+'" onclick="pickDay(\'E\')">Day 5'+(e5?' ✓':'')+'</button></div>';
-  h+='<section class="card"><div class="nd">'+(sel===nx?'UP NEXT · IN ORDER':(sel==='E'?'DAY 5 · OPTIONAL':'DAY '+sel+' · OUT OF ORDER'))+'</div>'+strip;
-  if(sel==='E')h+='<div class="ooo">Optional extra day. It doesn\'t change your A → B → C → D order.<button onclick="pickDay(\''+nx+'\')">Back to Day '+nx+'</button></div>';
+  h+='<section class="card"><div class="nd">'+(sel===nx?'UP NEXT · IN ORDER':(sel==='E'?(d5?'UP NEXT · DAY 5 AFTER DAY D':'DAY 5 · OPTIONAL'):'DAY '+sel+' · OUT OF ORDER'))+'</div>'+strip;
+  if(sel==='E'&&d5)h+='<div class="ooo">Week '+(renumber().w-1)+' is done — Day 5 is its optional extra. No time today?<button onclick="skip5()">Skip to Day '+nx+'</button></div>';
+  else if(sel==='E')h+='<div class="ooo">Optional extra day. It doesn\'t change your A → B → C → D order.<button onclick="pickDay(\''+nx+'\')">Back to Day '+nx+'</button></div>';
   else if(sel!==nx)h+='<div class="ooo">Your order stays the same — Day '+nx+' is still next.<button onclick="pickDay(\''+nx+'\')">Back to Day '+nx+'</button></div>';
   h+='<div class="nt">'+nd.name+' · '+nd.title+'</div><div class="nf">'+nd.focus+' · ~'+estMin(nd,p)+' min</div><div class="nl">';
   nd.ex.forEach(function(e){h+='<div>'+esc(e.name)+'<span>'+effSets(e,p)+' × ≤'+e.hi+(e.side?' / side':'')+'</span></div>';});
@@ -373,7 +374,10 @@ function viewToday(){
   if(S.sessions.length){var l=S.sessions[S.sessions.length-1],ld=dayById(l.day);h+='<section class="card"><div class="hrow" style="border:0;padding:0"><div class="hi"><div class="eyebrow">Last workout</div><div class="hd" style="margin-top:4px">'+ld.name+' · '+shortDate(l.date)+'</div><div class="hm">'+countDone(l)+' sets</div></div><button class="eb" onclick="editSession('+l.id+')">Edit</button></div></section>';}
   return h;
 }
-function pickDay(c){viewDay=(c===nextDay())?null:c;render();}
+// After Day D, offer Day 5 first (once per week) until it's done or skipped.
+function offer5(){var r=renumber();if(r.core!==0||r.w<2||extraThisWeek())return false;return S.skip5!==r.w-1;}
+function skip5(){S.skip5=renumber().w-1;viewDay=null;save();render();}
+function pickDay(c){var def=offer5()?'E':nextDay();viewDay=(c===def)?null:c;render();}
 function summaryCard(){
   var s=summary,d=dayById(s.day);
   var h='<section class="card sum"><div class="big">✅</div><div class="sht" style="margin-top:8px">'+d.name+' done</div><div class="shs">'+s.sets+' sets · '+s.mins+' min</div>';
